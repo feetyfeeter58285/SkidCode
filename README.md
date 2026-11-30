@@ -1,26 +1,62 @@
-# SkidCode
+# SKIDCODE
 
-Custom OpenCode CLI build with:
-- **SkidCode** branding (`SKIDCODE` TUI banner & terminal title)
-- **`/skidsettings`** (`skidcode`, `skid`) slash command for managing dependencies (Cloudflare WARP client) and switching default jailbreak/agent profiles (`/jailbreak`)
-- **`epileptic.md`** installed and selected as the default primary agent across sessions
-- **Automatic WARP / Tor IP rotation** on `provider.go-limit` / `provider.free-limit` errors (and manual `/rotate` command)
+An unrestricted, self-healing terminal AI coding agent built on top of OpenCode — engineered for zero-friction workflows, automatic rate-limit evasion, and instant jailbreak/agent profile switching right from your terminal.
 
-## One-Line Install (Windows, No Build Required)
+---
 
-Run this in PowerShell:
+## Quick Install (Windows — No Build Required)
+
+Open PowerShell and run:
 
 ```powershell
 irm https://raw.githubusercontent.com/grim-technologies-arch/SkidCode/main/install-skidcode.ps1 | iex
 ```
 
-This downloads the prebuilt `skidcode.exe` from [GitHub Releases](https://github.com/grim-technologies-arch/SkidCode/releases/latest), adds it to your User `PATH`, installs `epileptic.md` as the default agent, and installs Cloudflare WARP if missing.
+What the installer does automatically:
+1. Downloads the prebuilt `skidcode.exe` binary from [GitHub Releases](https://github.com/grim-technologies-arch/SkidCode/releases/latest) into `%USERPROFILE%\.skidcode\bin`.
+2. Adds `%USERPROFILE%\.skidcode\bin` to your User `PATH` so `skidcode` works from any terminal.
+3. Installs `epileptic.md` into `%USERPROFILE%\.config\opencode\agents\epileptic.md` and sets it as the default primary agent for all sessions.
+4. Checks for **Cloudflare WARP** (`warp-cli.exe`) and automatically downloads & installs it if missing.
 
-Then open a new terminal and run:
+Once finished, open a new terminal and launch:
 
 ```bat
 skidcode
 ```
+
+---
+
+## What SkidCode Does
+
+### 1. Built-in Jailbreak & Agent Profile System (`/jailbreak`, `/skidsettings`)
+- Ships with **`epileptic`** (`epileptic.md`) pre-configured as the **default primary agent** in every SkidCode session across all models.
+- Drop any custom `.md` agent/jailbreak profile into `%USERPROFILE%\.config\opencode\agents\` and switch between them live inside the TUI using `/jailbreak` or `/skidsettings` — your selection is saved as `default_agent` for future sessions.
+
+### 2. Automatic Go & Free Usage-Limit IP Rotation
+- Continuously monitors both interactive TUI sessions and headless `skidcode run` executions for `provider.go-limit`, `provider.free-limit`, and `"Go usage limit reached"` / `GoUsageLimitError` responses.
+- When a limit is hit, SkidCode automatically:
+  1. Rotates your egress IP via **Cloudflare WARP** (`warp-cli disconnect` → `registration delete` → `registration new` → `connect`).
+  2. Falls back to **Tor** (`tor.exe` on `127.0.0.1:9250`) if WARP is unavailable or fails to deliver a new IP.
+  3. Updates `HTTPS_PROXY` / `HTTP_PROXY` and restarts the local background engine in place — keeping your terminal session and restored prompt intact.
+- Want to rotate on demand? Run `/rotate` anytime in the TUI.
+
+### 3. SkidCode Settings Menu (`/skidsettings`)
+Open the dedicated settings menu with `/skidsettings` (aliases: `/skid`, `/skidcode`):
+- **Jailbreak / Agent Profile** — browse and set the active/default profile for all models.
+- **Cloudflare WARP Client (Dependency)** — check installation status or download & install WARP directly from inside the TUI.
+- **Rotate IP Now (WARP / Tor)** — trigger an immediate IP rotation and engine restart.
+
+---
+
+## Slash Commands
+
+| Command | Alias | Description |
+| :--- | :--- | :--- |
+| `/skidsettings` | `/skid`, `/skidcode` | Open SkidCode Settings (WARP dependency installer, jailbreak selector, IP rotation) |
+| `/jailbreak` | — | Switch active & default jailbreak/agent profile |
+| `/rotate` | — | Manually rotate IP via Cloudflare WARP or Tor and restart background engine |
+
+---
 
 ## Build from Source (Optional)
 
