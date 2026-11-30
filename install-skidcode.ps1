@@ -13,7 +13,7 @@ function Download-Fast {
   )
   $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
   if ($curl) {
-    & $curl.Source -fL --retry 3 --progress-bar -o $OutFile $Url
+    & $curl.Source -fL --http1.1 --retry 3 --progress-bar -o $OutFile $Url
     if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $OutFile -PathType Leaf)) {
       return
     }
@@ -28,9 +28,20 @@ $localExe = if ($scriptDir) { Join-Path $scriptDir 'skidcode.exe' } else { $null
 if ($localExe -and (Test-Path -LiteralPath $localExe -PathType Leaf)) {
   Copy-Item -LiteralPath $localExe -Destination $targetExe -Force
 } else {
-  $releaseUrl = "https://github.com/$repo/releases/latest/download/skidcode.exe"
-  Write-Host "  Downloading skidcode.exe from GitHub Releases..." -ForegroundColor Yellow
-  Download-Fast -Url $releaseUrl -OutFile $targetExe
+  $zipUrl = "https://github.com/$repo/releases/latest/download/skidcode-win-x64.zip"
+  $tmpZip = Join-Path $env:TEMP 'skidcode-win-x64.zip'
+  Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue
+  Write-Host "  Downloading skidcode-win-x64.zip (~93 MB) from GitHub Releases..." -ForegroundColor Yellow
+  Download-Fast -Url $zipUrl -OutFile $tmpZip
+  Write-Host "  Extracting skidcode.exe..." -ForegroundColor Yellow
+  $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
+  if ($tar) {
+    & $tar.Source -xf $tmpZip -C $installDir
+    if ($LASTEXITCODE -ne 0) { throw "tar extraction failed with exit code $LASTEXITCODE" }
+  } else {
+    Expand-Archive -LiteralPath $tmpZip -DestinationPath $installDir -Force
+  }
+  Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue
 }
 
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
