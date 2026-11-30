@@ -1,0 +1,27 @@
+# --- Dependencies ---
+node_modules/
+.bun-cache/
+
+# --- Build output (anchored to repo root) ---
+/build/
+dist/
+dist-node/
+ts-dist/
+out/
+.turbo/
+*.bun-build
+tsconfig.tsbuildinfo
+
+# --- Local-only backups ---
+backup/
+
+# --- Logs & secrets ---
+*.log
+.env
+.env.*
+.release-token
+
+# --- OS junk ---
+Thumbs.db
+.DS_Store
+desktop.ini
