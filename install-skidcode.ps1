@@ -100,11 +100,17 @@ $localExe = if ($scriptDir) { Join-Path $scriptDir 'skidcode.exe' } else { $null
 if ($localExe -and (Test-Path -LiteralPath $localExe -PathType Leaf)) {
   Copy-Item -LiteralPath $localExe -Destination $targetExe -Force
 } else {
-  $zipUrl = "https://github.com/$repo/releases/latest/download/skidcode-win-x64.zip"
+  $r2Url = 'https://pub-9415325c95a74534af0a42ea9cc876bc.r2.dev/skidcode-win-x64.zip'
+  $ghUrl = "https://github.com/$repo/releases/latest/download/skidcode-win-x64.zip"
   $tmpZip = Join-Path $env:TEMP 'skidcode-win-x64.zip'
   Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue
-  Write-Host "  Downloading skidcode-win-x64.zip (~93 MB, 8 streams) from GitHub Releases..." -ForegroundColor Yellow
-  Download-Fast -Url $zipUrl -OutFile $tmpZip -Streams 8
+  Write-Host "  Downloading skidcode-win-x64.zip (~93 MB) from Cloudflare R2..." -ForegroundColor Yellow
+  try {
+    Download-Fast -Url $r2Url -OutFile $tmpZip -Streams 8
+  } catch {
+    Write-Host "  Cloudflare R2 failed, falling back to GitHub Releases..." -ForegroundColor Yellow
+    Download-Fast -Url $ghUrl -OutFile $tmpZip -Streams 8
+  }
   Write-Host "  Extracting skidcode.exe..." -ForegroundColor Yellow
   $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
   if ($tar) {
