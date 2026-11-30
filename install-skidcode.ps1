@@ -1,9 +1,25 @@
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 
 $repo = 'grim-technologies-arch/SkidCode'
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { $null }
 $installDir = Join-Path $env:USERPROFILE '.skidcode\bin'
 $targetExe = Join-Path $installDir 'skidcode.exe'
+
+function Download-Fast {
+  param(
+    [Parameter(Mandatory = $true)][string]$Url,
+    [Parameter(Mandatory = $true)][string]$OutFile
+  )
+  $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+  if ($curl) {
+    & $curl.Source -fL --retry 3 --progress-bar -o $OutFile $Url
+    if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $OutFile -PathType Leaf)) {
+      return
+    }
+  }
+  Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
+}
 
 Write-Host '[1/3] Installing SkidCode CLI...' -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
@@ -14,7 +30,7 @@ if ($localExe -and (Test-Path -LiteralPath $localExe -PathType Leaf)) {
 } else {
   $releaseUrl = "https://github.com/$repo/releases/latest/download/skidcode.exe"
   Write-Host "  Downloading skidcode.exe from GitHub Releases..." -ForegroundColor Yellow
-  Invoke-WebRequest -Uri $releaseUrl -OutFile $targetExe -UseBasicParsing
+  Download-Fast -Url $releaseUrl -OutFile $targetExe
 }
 
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -63,7 +79,7 @@ if ($warpCli) {
 } else {
   Write-Host '  Downloading Cloudflare WARP installer...' -ForegroundColor Yellow
   $msi = Join-Path $env:TEMP 'Cloudflare_WARP_installer.msi'
-  Invoke-WebRequest 'https://downloads.cloudflareclient.com/v1/download/windows/ga' -OutFile $msi -UseBasicParsing
+  Download-Fast -Url 'https://downloads.cloudflareclient.com/v1/download/windows/ga' -OutFile $msi
   Write-Host '  Installing Cloudflare WARP (accept UAC prompt if shown)...' -ForegroundColor Yellow
   $proc = Start-Process msiexec -ArgumentList @('/i', ('"' + $msi + '"'), '/qn', '/norestart') -Verb RunAs -Wait -PassThru
   Remove-Item $msi -Force -ErrorAction SilentlyContinue
