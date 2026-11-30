@@ -9,16 +9,88 @@ $targetExe = Join-Path $installDir 'skidcode.exe'
 function Download-Fast {
   param(
     [Parameter(Mandatory = $true)][string]$Url,
-    [Parameter(Mandatory = $true)][string]$OutFile
+    [Parameter(Mandatory = $true)][string]$OutFile,
+    [int]$Streams = 8
   )
   $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
-  if ($curl) {
-    & $curl.Source -fL --http1.1 --retry 3 --progress-bar -o $OutFile $Url
-    if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $OutFile -PathType Leaf)) {
-      return
+  if (-not $curl) {
+    Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
+    return
+  }
+
+  $headLines = & $curl.Source -sIL $Url 2>$null
+  $finalUrl = $Url
+  $totalBytes = 0L
+  $acceptRanges = $false
+
+  foreach ($line in $headLines) {
+    if ($line -match '^location:\s*(.+)$') {
+      $loc = $Matches[1].Trim()
+      if ($loc -match '^https?://') { $finalUrl = $loc }
+    } elseif ($line -match '^content-length:\s*(\d+)') {
+      $val = [int64]$Matches[1]
+      if ($val -gt 0) { $totalBytes = $val }
+    } elseif ($line -match '^accept-ranges:\s*bytes') {
+      $acceptRanges = $true
     }
   }
-  Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
+
+  if ($acceptRanges -and $totalBytes -gt 8388608 -and $Streams -gt 1) {
+    $partDir = Join-Path $env:TEMP ("skid-dl-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $partDir | Out-Null
+    try {
+      $chunk = [int64][Math]::Ceiling($totalBytes / $Streams)
+      $jobs = @()
+      for ($i = 0; $i -lt $Streams; $i++) {
+        $start = $i * $chunk
+        if ($start -ge $totalBytes) { break }
+        $end = [Math]::Min(($i + 1) * $chunk - 1, $totalBytes - 1)
+        $partFile = Join-Path $partDir ("part-$i.bin")
+        $proc = Start-Process -FilePath $curl.Source -ArgumentList @(
+          '-fsSL', '--retry', '3', '--range', "$start-$end", '-o', $partFile, $finalUrl
+        ) -NoNewWindow -PassThru
+        $jobs += [PSCustomObject]@{ Proc = $proc; File = $partFile }
+      }
+
+      while ($jobs.Proc.HasExited -contains $false) {
+        $doneBytes = 0L
+        foreach ($j in $jobs) {
+          if (Test-Path -LiteralPath $j.File) {
+            $doneBytes += (Get-Item -LiteralPath $j.File).Length
+          }
+        }
+        $pct = [Math]::Min(100, [int](($doneBytes * 100) / $totalBytes))
+        $mbDone = [Math]::Round($doneBytes / 1MB, 1)
+        $mbTotal = [Math]::Round($totalBytes / 1MB, 1)
+        Write-Host "`r  Downloading: $mbDone / $mbTotal MB ($pct%)   " -NoNewline -ForegroundColor DarkGray
+        Start-Sleep -Milliseconds 250
+      }
+      Write-Host ''
+
+      $failed = $jobs | Where-Object { $_.Proc.ExitCode -ne 0 }
+      if (-not $failed) {
+        $outStream = [System.IO.File]::Open($OutFile, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write)
+        try {
+          foreach ($j in $jobs) {
+            $inStream = [System.IO.File]::OpenRead($j.File)
+            try { $inStream.CopyTo($outStream) } finally { $inStream.Dispose() }
+          }
+        } finally {
+          $outStream.Dispose()
+        }
+        if ((Get-Item -LiteralPath $OutFile).Length -eq $totalBytes) {
+          return
+        }
+      }
+    } finally {
+      Remove-Item -LiteralPath $partDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  }
+
+  & $curl.Source -fL --retry 3 --progress-bar -o $OutFile $Url
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $OutFile -PathType Leaf)) {
+    throw "Download failed for $Url"
+  }
 }
 
 Write-Host '[1/3] Installing SkidCode CLI...' -ForegroundColor Cyan
@@ -31,8 +103,8 @@ if ($localExe -and (Test-Path -LiteralPath $localExe -PathType Leaf)) {
   $zipUrl = "https://github.com/$repo/releases/latest/download/skidcode-win-x64.zip"
   $tmpZip = Join-Path $env:TEMP 'skidcode-win-x64.zip'
   Remove-Item -LiteralPath $tmpZip -Force -ErrorAction SilentlyContinue
-  Write-Host "  Downloading skidcode-win-x64.zip (~93 MB) from GitHub Releases..." -ForegroundColor Yellow
-  Download-Fast -Url $zipUrl -OutFile $tmpZip
+  Write-Host "  Downloading skidcode-win-x64.zip (~93 MB, 8 streams) from GitHub Releases..." -ForegroundColor Yellow
+  Download-Fast -Url $zipUrl -OutFile $tmpZip -Streams 8
   Write-Host "  Extracting skidcode.exe..." -ForegroundColor Yellow
   $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
   if ($tar) {
@@ -90,7 +162,7 @@ if ($warpCli) {
 } else {
   Write-Host '  Downloading Cloudflare WARP installer...' -ForegroundColor Yellow
   $msi = Join-Path $env:TEMP 'Cloudflare_WARP_installer.msi'
-  Download-Fast -Url 'https://downloads.cloudflareclient.com/v1/download/windows/ga' -OutFile $msi
+  Download-Fast -Url 'https://downloads.cloudflareclient.com/v1/download/windows/ga' -OutFile $msi -Streams 4
   Write-Host '  Installing Cloudflare WARP (accept UAC prompt if shown)...' -ForegroundColor Yellow
   $proc = Start-Process msiexec -ArgumentList @('/i', ('"' + $msi + '"'), '/qn', '/norestart') -Verb RunAs -Wait -PassThru
   Remove-Item $msi -Force -ErrorAction SilentlyContinue
