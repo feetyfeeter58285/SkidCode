@@ -1,20 +1,21 @@
 $ErrorActionPreference = 'Stop'
 
-$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$repo = 'grim-technologies-arch/SkidCode'
+$scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { $null }
 $installDir = Join-Path $env:USERPROFILE '.skidcode\bin'
 $targetExe = Join-Path $installDir 'skidcode.exe'
 
-$builtExe = "C:\Users\USER\.gemini\antigravity\brain\afd0179c-1b4f-4f2a-bc68-4b28f5a727a1\scratch\focuscode_src\focuscode-main\src\packages\cli\dist\cli-windows-x64-baseline\bin\opencode.exe"
-$localExe = Join-Path $scriptDir 'skidcode.exe'
-$sourceExe = if (Test-Path -LiteralPath $localExe -PathType Leaf) { $localExe } elseif (Test-Path -LiteralPath $builtExe -PathType Leaf) { $builtExe } else { $null }
-
-if (-not $sourceExe) {
-  throw 'skidcode.exe not found next to the installer or in the build output.'
-}
-
 Write-Host '[1/3] Installing SkidCode CLI...' -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $installDir | Out-Null
-Copy-Item -LiteralPath $sourceExe -Destination $targetExe -Force
+
+$localExe = if ($scriptDir) { Join-Path $scriptDir 'skidcode.exe' } else { $null }
+if ($localExe -and (Test-Path -LiteralPath $localExe -PathType Leaf)) {
+  Copy-Item -LiteralPath $localExe -Destination $targetExe -Force
+} else {
+  $releaseUrl = "https://github.com/$repo/releases/latest/download/skidcode.exe"
+  Write-Host "  Downloading skidcode.exe from GitHub Releases..." -ForegroundColor Yellow
+  Invoke-WebRequest -Uri $releaseUrl -OutFile $targetExe -UseBasicParsing
+}
 
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 $parts = if ($userPath) { $userPath -split ';' | Where-Object { $_ } } else { @() }
@@ -27,23 +28,26 @@ if ($parts -notcontains $installDir) {
 }
 
 Write-Host '[2/3] Installing default agent profile (epileptic.md)...' -ForegroundColor Cyan
-$epilepticSrc = Join-Path $scriptDir 'epileptic.md'
 $agentsDir = Join-Path $env:USERPROFILE '.config\opencode\agents'
 $epilepticDst = Join-Path $agentsDir 'epileptic.md'
 New-Item -ItemType Directory -Force -Path $agentsDir | Out-Null
 
-if (Test-Path -LiteralPath $epilepticSrc -PathType Leaf) {
+$epilepticSrc = if ($scriptDir) { Join-Path $scriptDir 'epileptic.md' } else { $null }
+if ($epilepticSrc -and (Test-Path -LiteralPath $epilepticSrc -PathType Leaf)) {
   $raw = Get-Content -LiteralPath $epilepticSrc -Raw -Encoding UTF8
-  if ($raw -notmatch '^\s*---\r?\n') {
-    $frontmatter = "---`ndescription: Default SkidCode profile (all models)`nmode: primary`n---`n`n"
-    Set-Content -LiteralPath $epilepticDst -Value ($frontmatter + $raw) -Encoding UTF8 -NoNewline
-  } else {
-    Copy-Item -LiteralPath $epilepticSrc -Destination $epilepticDst -Force
-  }
-  Write-Host "  Installed $epilepticDst" -ForegroundColor Green
 } else {
-  Write-Host '  epileptic.md not found in workspace; skipping.' -ForegroundColor Yellow
+  $rawUrl = "https://raw.githubusercontent.com/$repo/main/epileptic.md"
+  Write-Host "  Downloading epileptic.md..." -ForegroundColor Yellow
+  $raw = (Invoke-WebRequest -Uri $rawUrl -UseBasicParsing).Content
 }
+
+if ($raw -notmatch '^\s*---\r?\n') {
+  $frontmatter = "---`ndescription: Default SkidCode profile (all models)`nmode: primary`n---`n`n"
+  Set-Content -LiteralPath $epilepticDst -Value ($frontmatter + $raw) -Encoding UTF8 -NoNewline
+} else {
+  Set-Content -LiteralPath $epilepticDst -Value $raw -Encoding UTF8 -NoNewline
+}
+Write-Host "  Installed $epilepticDst" -ForegroundColor Green
 
 Write-Host '[3/3] Checking Cloudflare WARP dependency...' -ForegroundColor Cyan
 $warpCandidates = @(

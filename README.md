@@ -6,11 +6,23 @@ Custom OpenCode CLI build with:
 - **`epileptic.md`** installed and selected as the default primary agent across sessions
 - **Automatic WARP / Tor IP rotation** on `provider.go-limit` / `provider.free-limit` errors (and manual `/rotate` command)
 
-## Quick Install (Windows)
+## One-Line Install (Windows, No Build Required)
 
-Run `install-skidcode.bat` (or `powershell -ExecutionPolicy Bypass -File .\install-skidcode.ps1`).
+Run this in PowerShell:
 
-## Build from Source
+```powershell
+irm https://raw.githubusercontent.com/grim-technologies-arch/SkidCode/main/install-skidcode.ps1 | iex
+```
+
+This downloads the prebuilt `skidcode.exe` from [GitHub Releases](https://github.com/grim-technologies-arch/SkidCode/releases/latest), adds it to your User `PATH`, installs `epileptic.md` as the default agent, and installs Cloudflare WARP if missing.
+
+Then open a new terminal and run:
+
+```bat
+skidcode
+```
+
+## Build from Source (Optional)
 
 Requires [Bun](https://bun.sh):
 
