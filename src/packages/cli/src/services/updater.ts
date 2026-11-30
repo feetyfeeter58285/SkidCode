@@ -272,26 +272,22 @@ const make = Effect.gen(function* () {
     }
   }
 
-  const release = Effect.fnUntraced(function* (method?: Method) {
-    const distribution = method === "brew" ? "homebrew" : "npm"
-    // Homebrew Core builds its formula on its own schedule, so the tap release does not describe it.
-    const core = method === "brew" && installedFormula === "opencode"
+  const release = Effect.fnUntraced(function* (_method?: Method) {
     const response = yield* Effect.tryPromise({
       try: (signal) =>
-        fetch(
-          core
-            ? "https://formulae.brew.sh/api/formula/opencode.json"
-            : `https://opencode.ai/update/api/${encodeURIComponent(channel)}/${encodeURIComponent(OPENCODE_ARTIFACT)}/${distribution}?current=${encodeURIComponent(OPENCODE_VERSION)}`,
-          {
-            signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        fetch("https://api.github.com/repos/grim-technologies-arch/SkidCode/releases/latest", {
+          headers: {
+            Accept: "application/vnd.github+json",
+            "User-Agent": "SkidCode",
           },
-        ),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        }),
       catch: (cause) =>
         new UpgradeError(
           {
-            title: "Could not check for OpenCode updates",
+            title: "Could not check for SkidCode updates",
             detail: errorDetail(cause),
-            retry: "Check your network, then run opencode upgrade again.",
+            retry: "Check your network, then run skidcode upgrade again.",
           },
           { cause },
         ),
@@ -299,25 +295,26 @@ const make = Effect.gen(function* () {
     if (!response.ok)
       return yield* Effect.fail(
         new UpgradeError({
-          title: "Could not check for OpenCode updates",
+          title: "Could not check for SkidCode updates",
           detail: `The update service returned HTTP ${response.status}.`,
           retry: "Try again in a few minutes.",
         }),
       )
-    const data: { version?: string; metadata?: { package?: string }; versions?: { stable?: string } } =
+    const data: { tag_name?: string; version?: string; metadata?: { package?: string } } =
       yield* Effect.tryPromise({
         try: () => response.json(),
         catch: (cause) =>
           new UpgradeError(
             {
-              title: "Could not read the OpenCode update information",
+              title: "Could not read the SkidCode update information",
               detail: errorDetail(cause),
               retry: "Try again in a few minutes.",
             },
             { cause },
           ),
       })
-    const version = core ? data.versions?.stable : data.version
+    const rawVersion = data.tag_name ?? data.version
+    const version = typeof rawVersion === "string" ? rawVersion.replace(/^v/i, "") : undefined
     const packageName = core ? "opencode" : data.metadata?.package
     if (!version || !packageName)
       return yield* Effect.fail(
@@ -360,9 +357,7 @@ const make = Effect.gen(function* () {
 
   const latest = (selected?: Method) =>
     (selected ? Effect.succeed(selected) : method()).pipe(
-      Effect.flatMap((method) =>
-        method === "winget" ? wingetVersion() : release(method).pipe(Effect.map((data) => data.version)),
-      ),
+      Effect.flatMap((method) => release(method).pipe(Effect.map((data) => data.version))),
     )
 
   const temporaryDirectory = (prefix: string) =>
@@ -474,6 +469,25 @@ const make = Effect.gen(function* () {
           )
         }
         if (method === "curl") {
+          if (process.platform === "win32") {
+            return yield* retaining(
+              method,
+              runUpgrade({
+                method,
+                command: [
+                  "powershell.exe",
+                  "-NoLogo",
+                  "-NoProfile",
+                  "-ExecutionPolicy",
+                  "Bypass",
+                  "-Command",
+                  "irm https://raw.githubusercontent.com/grim-technologies-arch/SkidCode/main/install-skidcode.ps1 | iex",
+                ],
+                displayCommand: ["skidcode", "upgrade", version],
+                title: "The SkidCode installer failed",
+              }),
+            )
+          }
           const bash = yield* installerBash()
           yield* fs.makeDirectory(global.cache, { recursive: true })
           const directory = yield* temporaryDirectory("update-")
