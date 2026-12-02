@@ -12,24 +12,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
+      - name: Download and verify custom Bun
+        shell: pwsh
+        env:
+          CUSTOM_BUN_URL: ${{ vars.CUSTOM_BUN_URL }}
+          CUSTOM_BUN_SHA256: ${{ vars.CUSTOM_BUN_SHA256 }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CUSTOM_BUN_URL)) {
+            throw "Set CUSTOM_BUN_URL."
+          }
+          if ($env:CUSTOM_BUN_SHA256 -notmatch "^[A-Fa-f0-9]{64}$") {
+            throw "Set CUSTOM_BUN_SHA256."
+          }
+
+          $bunDir = Join-Path $env:RUNNER_TEMP "custom-bun"
+          New-Item -ItemType Directory -Force -Path $bunDir | Out-Null
+          $bunPath = Join-Path $bunDir "bun.exe"
+
+          Invoke-WebRequest -Uri $env:CUSTOM_BUN_URL -OutFile $bunPath
+          $actual = (Get-FileHash $bunPath -Algorithm SHA256).Hash
+          if ($actual -ine $env:CUSTOM_BUN_SHA256) {
+            throw "SHA-256 mismatch: $actual"
+          }
+
+          Add-Content $env:GITHUB_PATH $bunDir
+          & $bunPath --version
+          if ($LASTEXITCODE -ne 0) { throw "Custom Bun failed to run." }
 
       - name: Install dependencies
         working-directory: src
-        run: bun install --frozen-lockfile
+        shell: pwsh
         env:
           HUSKY: "0"
+        run: bun install --frozen-lockfile
 
       - name: Build baseline CLI
         working-directory: src
-        run: bun run --cwd packages/cli build --skip-install --skip-web-ui
+        shell: pwsh
         env:
           HUSKY: "0"
           OPENCODE_CHANNEL: latest
           OPENCODE_VERSION: 2.2.5
           OPENCODE_TARGET: windows-x64-baseline
+        run: bun run --cwd packages/cli build --skip-install --skip-web-ui
 
       - uses: actions/upload-artifact@v4
         with:
