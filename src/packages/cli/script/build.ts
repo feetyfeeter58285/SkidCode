@@ -167,7 +167,9 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
   }
   const target = targetName(item)
   const name = target.replace(binary, "cli")
-  const executablePath = await compileExecutable(item)
+  const executablePath =
+  process.env.BUN_COMPILE_EXECUTABLE_PATH ||
+  await compileExecutable(item)
   console.log(`building ${name}`)
   const result = await Bun.build({
     entrypoints: ["./src/index.ts", "./src/photon-worker.ts"],
