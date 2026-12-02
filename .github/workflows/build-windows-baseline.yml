@@ -54,6 +54,7 @@ jobs:
           OPENCODE_CHANNEL: latest
           OPENCODE_VERSION: 2.2.5
           OPENCODE_TARGET: windows-x64-baseline
+          BUN_COMPILE_EXECUTABLE_PATH: ${{ runner.temp }}/custom-bun/bun.exe
         run: bun run --cwd packages/cli build --skip-install --skip-web-ui
 
       - uses: actions/upload-artifact@v4
