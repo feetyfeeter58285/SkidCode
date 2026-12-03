@@ -1,4 +1,5 @@
-name: Build Windows x64 baseline
+```yaml
+name: Build Windows x64 Node (SkidCode)
 
 on:
   workflow_dispatch:
@@ -46,19 +47,19 @@ jobs:
           HUSKY: "0"
         run: bun install --frozen-lockfile
 
-      - name: Build baseline CLI
+      - name: Build Windows x64 Node CLI
         working-directory: src
         shell: pwsh
         env:
           HUSKY: "0"
           OPENCODE_CHANNEL: latest
           OPENCODE_VERSION: 2.2.5
-          OPENCODE_TARGET: windows-x64-baseline
-          BUN_COMPILE_EXECUTABLE_PATH: ${{ runner.temp }}/custom-bun/bun.exe
-        run: bun run --cwd packages/cli build --skip-install --skip-web-ui
+          OPENCODE_TARGET: windows-x64
+        run: bun run --cwd packages/cli build:node --skip-install
 
       - uses: actions/upload-artifact@v4
         with:
-          name: skidcode-windows-x64-baseline
-          path: src/packages/cli/dist/cli-windows-x64-baseline/bin/opencode.exe
+          name: skidcode-windows-x64-node
+          path: src/packages/cli/dist/node/cli-node-windows-x64/bin/opencode2-node.exe
           if-no-files-found: error
+```
