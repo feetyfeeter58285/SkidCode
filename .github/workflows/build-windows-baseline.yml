@@ -61,4 +61,3 @@ jobs:
           name: skidcode-windows-x64-node
           path: src/packages/cli/dist/node/cli-node-windows-x64/bin/opencode2-node.exe
           if-no-files-found: error
-```
